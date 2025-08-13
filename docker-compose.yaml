@@ -1,0 +1,42 @@
+services:
+  mistral:
+    build: .
+    container_name: mistral_ollama
+    networks:
+      - lama-nginx-net
+    ports:
+      - "11435:11434"  # host:container
+    restart: always
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+    runtime: nvidia
+    command: >
+      /bin/bash -c "
+      ollama serve &
+      sleep 5 &&
+      curl -s -X POST http://127.0.0.1:11434/api/generate \
+        -H 'Content-Type: application/json' \
+        -d '{\"model\": \"llama-3.1-8b-instruct-q5\", \"prompt\": \"Hello\"}' > /dev/null;
+      wait -n
+      "
+
+  nginx:
+    image: nginx:latest
+    container_name: llama_nginx
+    networks:
+      - lama-nginx-net
+    ports:
+      - "8080:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    depends_on:
+      - mistral
+    restart: always
+
+networks:
+  lama-nginx-net:
+    driver: bridge
